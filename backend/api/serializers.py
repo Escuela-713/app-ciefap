@@ -1,41 +1,22 @@
 from rest_framework import serializers
-from .models import Producer, Species, Plot, Tree, Measurement
+from .models import Plantacion, Medicion, ArbolMedido
+
+class InputPlantacionSerializer(serializers.Serializer):
+    dis_arboles_fila = serializers.FloatField(min_value=0.01)
+    dis_arboles_entre_fila = serializers.FloatField(min_value=0.01)
+    cantidad_arboles = serializers.IntegerField(min_value=1)
+
+class InputArbolMedidoSerializer(serializers.Serializer):
+    dap_cm = serializers.FloatField(min_value=0.1)
+    height_m = serializers.FloatField(min_value=0.1)
+
+class InputMedicionSerializer(serializers.Serializer):
+    fecha = serializers.CharField(max_length=45)
+    edad = serializers.FloatField(min_value=1)
+    arboles = InputArbolMedidoSerializer(many=True, min_length=1)
 
 
-class ProducerSerializer(serializers.ModelSerializer):
+class PlantacionSerializer(serializers.ModelSerializer):
     class Meta:
-        model = Producer
-        fields = ['id', 'name']
-
-
-class SpeciesSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Species
-        fields = ['id', 'name', 'biomass_above_a', 'biomass_above_b', 'root_ratio']
-
-
-class TreeSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Tree
-        fields = ['id', 'number', 'dap_cm', 'height_m']
-
-
-class PlotSerializer(serializers.ModelSerializer):
-    producer = ProducerSerializer(read_only=True)
-    species = SpeciesSerializer(read_only=True)
-    trees = TreeSerializer(many=True, read_only=True)
-
-    class Meta:
-        model = Plot
-        fields = [
-            'id', 'producer', 'species', 'site_class',
-            'distance_in_row_m', 'distance_between_rows_m',
-            'radius_m', 'age_years', 'dominant_height_m',
-            'trees'
-        ]
-
-
-class MeasurementSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Measurement
-        fields = ['id', 'plot', 'input_data', 'metrics', 'created_at']
+        model = Plantacion
+        fields = '__all__'

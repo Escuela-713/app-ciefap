@@ -31,15 +31,15 @@ export class CalculatorComponent {
   ) {
     this.parcelForm = this.fb.group({
       especie: ['alamo'], // valor fijo
-      distanciaFila: ['', [Validators.required, Validators.min(0), Validators.max(50)]],
-      distanciaEntreFilas: ['', [Validators.required, Validators.min(0), Validators.max(100)]],
+      distanciaFila: ['', [Validators.required, Validators.min(0.01), Validators.max(50)]],
+      distanciaEntreFilas: ['', [Validators.required, Validators.min(0.01), Validators.max(100)]],
       cantidadArboles: ['', [Validators.required, Validators.min(1), Validators.max(1000)]],
       edad: ['', [Validators.required, Validators.min(1), Validators.max(100)]],
     });
 
     this.treeForm = this.fb.group({
-      dap: ['', [Validators.required, Validators.min(10), Validators.max(1000)]],
-      altura: ['', [Validators.required, Validators.min(1), Validators.max(200)]],
+      dap: ['', [Validators.required, Validators.min(0.1), Validators.max(1000)]],
+      altura: ['', [Validators.required, Validators.min(0.1), Validators.max(200)]],
     });
   }
 
@@ -95,7 +95,7 @@ export class CalculatorComponent {
     }
   }
 
-  // Calcular en el back, guardar en BD y avanzar a resultados (Fase 3)
+  // Crea Plantación + Medición en el backend relacional y pasa a resultados (Fase 3)
   saveAndShowResults(): void {
     if (this.isSubmitting) return;
 
@@ -108,62 +108,48 @@ export class CalculatorComponent {
 
     this.isSubmitting = true;
 
-    const { especie, distanciaFila, distanciaEntreFilas, cantidadArboles, edad } =
-      this.parcelForm.value;
+    const { distanciaFila, distanciaEntreFilas, cantidadArboles, edad } = this.parcelForm.value;
     const distFilaNum = Number(distanciaFila);
     const distEntreFilasNum = Number(distanciaEntreFilas);
     const cantArbolesNum = Number(cantidadArboles);
     const edadNum = Number(edad);
 
-    const calcPayload = {
-      trees: this.treeList.map((t) => ({
+    const plantacionPayload = {
+      dis_arboles_fila: distFilaNum,
+      dis_arboles_entre_fila: distEntreFilasNum,
+      cantidad_arboles: cantArbolesNum,
+    };
+
+    const medicionPayload = {
+      fecha: new Date().toISOString().slice(0, 10),
+      edad: edadNum,
+      arboles: this.treeList.map((t) => ({
         dap_cm: t.dap,
         height_m: t.altura,
       })),
-      distance_in_row_m: distFilaNum,
-      distance_between_rows_m: distEntreFilasNum,
-      min_trees_for_plot: cantArbolesNum,
-      age_years: edadNum,
     };
 
-    this.calculatorService.calculateMetrics(calcPayload).subscribe({
-      next: (metricsRes) => {
-        const recordPayload = {
-          input_data: {
-            especie,
-            distanciaFila: distFilaNum,
-            distanciaEntreFilas: distEntreFilasNum,
-            cantidadArboles: cantArbolesNum,
-            edad: edadNum,
-            trees: this.treeList,
-          },
-          metrics: metricsRes,
-        };
-
-        this.calculatorService.saveMeasurement(recordPayload).subscribe({
-          next: () => {
-            const tamanoParcela =
-              metricsRes?.plot?.provided_area_m2 ??
-              metricsRes?.plot?.recommended_area_m2_for_min_trees ??
-              distFilaNum * distEntreFilasNum * cantArbolesNum;
-
-            const radioParcela =
-              metricsRes?.plot?.radius_from_provided_area_m ??
-              metricsRes?.plot?.recommended_radius_m ??
-              0;
-
-            const alturaDominante =
-              metricsRes?.site?.dominant_height_from_site_index_m ??
-              metricsRes?.aggregates?.height_mean_m ??
-              0;
-
-            const indiceSitio = metricsRes?.site?.site_index_from_dominant_height_m ?? '-';
+    this.calculatorService.crearPlantacionYMedicion(plantacionPayload, medicionPayload).subscribe({
+      next: ({ plantacionId }) => {
+        this.calculatorService.getResumenPlantacion(plantacionId).subscribe({
+          next: (resumen) => {
+            const ultimaMedicion =
+              resumen.mediciones && resumen.mediciones.length > 0
+                ? resumen.mediciones[resumen.mediciones.length - 1]
+                : null;
 
             this.results = {
-              tamano: Number(tamanoParcela).toFixed(2),
-              radio: Number(radioParcela).toFixed(2),
-              alturaDominante: Number(alturaDominante).toFixed(2),
-              indiceSitio: indiceSitio === '-' ? '-' : Number(indiceSitio).toFixed(2),
+              idPlantacion: resumen.id_plantacion,
+              tamano: Number(resumen.tamano_parcela).toFixed(2),
+              radio: Number(resumen.radio_parcela).toFixed(2),
+              alturaDominante:
+                ultimaMedicion?.altura_dominante != null
+                  ? Number(ultimaMedicion.altura_dominante).toFixed(2)
+                  : '-',
+              indiceSitio:
+                ultimaMedicion?.indice_sitio != null
+                  ? Number(ultimaMedicion.indice_sitio).toFixed(2)
+                  : '-',
             };
 
             this.isSubmitting = false;
@@ -171,16 +157,27 @@ export class CalculatorComponent {
             this.showSuccessModal = true;
           },
           error: (err) => {
-            console.error('Error al guardar en la base de datos:', err);
+            console.error('Medición creada, pero falló al leer el resumen:', err);
+            this.results = {
+              idPlantacion: plantacionId,
+              tamano: '-',
+              radio: '-',
+              alturaDominante: '-',
+              indiceSitio: '-',
+            };
             this.isSubmitting = false;
-            alert('Se calcularon los datos, pero hubo un error al guardar en el historial.');
+            this.activeTab = 'resultados';
+            this.showSuccessModal = true;
           },
         });
       },
       error: (err) => {
-        console.error('Error al calcular en el backend:', err);
+        console.error('Error al guardar plantación/medición en el backend:', err);
         this.isSubmitting = false;
-        alert('No se pudo conectar con el backend para calcular.');
+        alert(
+          err?.error?.error ||
+            'No se pudo guardar la medición en el backend. Verificá los datos y el servidor.',
+        );
       },
     });
   }

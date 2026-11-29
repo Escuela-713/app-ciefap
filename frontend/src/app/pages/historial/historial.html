@@ -16,58 +16,49 @@
       <p>{{ errorMessage }}</p>
       <button type="button" class="action-btn" (click)="loadRecords()">Reintentar</button>
     </div>
-  } @else if (records.length === 0) {
+  } @else if (mediciones.length === 0) {
     <div class="state-card">
       <p>Todavía no hay mediciones guardadas.</p>
-      <a routerLink="/calculadora" class="action-btn inline-link-btn">Ir a la calculadora</a>
+      <a routerLink="/calculator" class="action-btn inline-link-btn">Ir a la calculadora</a>
     </div>
   } @else {
     <div class="history-layout">
-      <!-- lista lateral de mediciones guardadas -->
+      <!-- lista lateral de todas las mediciones guardadas (más nueva arriba) -->
       <aside class="records-list">
-        <h3>Mediciones ({{ records.length }})</h3>
-        @for (rec of records; track rec.id) {
+        <h3>Mediciones ({{ mediciones.length }})</h3>
+        @for (med of mediciones; track med.id_medicion) {
           <button
             type="button"
             class="record-item"
-            [class.active]="selectedRecord?.id === rec.id"
-            (click)="selectRecord(rec)"
+            [class.active]="selectedMedicion?.id_medicion === med.id_medicion"
+            (click)="selectMedicion(med)"
           >
             <div class="record-top">
-              <span class="record-id">#{{ rec.id }}</span>
-              <span class="record-date">{{ rec.created_at | date: 'dd/MM/yyyy HH:mm' }}</span>
+              <span class="record-id">Medición #{{ med.id_medicion }}</span>
+              <span class="record-date">{{ med.fecha }}</span>
             </div>
             <div class="record-meta">
-              <span>Especie: {{ rec.input_data?.especie || 'Álamo' }}</span>
-              <span>Edad: {{ rec.input_data?.edad ?? '—' }} años</span>
+              <span>Edad: {{ med.edad }} años</span>
             </div>
             <div class="record-meta">
-              <span
-                >Árboles:
-                {{
-                  rec.input_data?.cantidadArboles ?? rec.metrics?.aggregates?.trees_count ?? '—'
-                }}</span
-              >
-              <span>C bosque: {{ formatNum(rec.metrics?.carbon?.c_bosque_tn_per_ha) }} tn/ha</span>
+              <span>Árboles: {{ med.cantidad_arboles }}</span>
+              <span>Captación bosque: {{ formatNum(med.captacion_bosque) }} tn/ha</span>
             </div>
           </button>
         }
       </aside>
 
-      <!-- panel de resultados completos (celdas celestes del excel q deje literalemente celestes) -->
-      @if (selectedRecord; as rec) {
+      <!-- panel de resultados completos de la medición seleccionada -->
+      @if (selectedMedicion; as med) {
         <section class="results-panel animate-fade">
           <div class="panel-top-bar">
             <div>
-              <h3>Medición #{{ rec.id }}</h3>
+              <h3>Medición #{{ med.id_medicion }}</h3>
               <span class="created-label">
-                Registrada el {{ rec.created_at | date: 'dd/MM/yyyy a las HH:mm' }} · Especie:
-                <strong>{{ rec.input_data?.especie || 'Álamo' }}</strong> · Edad:
-                <strong>{{ rec.input_data?.edad ?? '—' }} años</strong> · Espaciamiento:
-                <strong>
-                  {{ rec.input_data?.distanciaFila ?? '—' }}m ×
-                  {{ rec.input_data?.distanciaEntreFilas ?? '—' }}m
-                </strong>
+                Fecha: <strong>{{ med.fecha }}</strong> · Edad:
+                <strong>{{ med.edad }} años</strong> · Árboles:
+                <strong>{{ med.cantidad_arboles }}</strong> · Parcela:
+                <strong>{{ formatNum(med.tamano_parcela, 2) }} m²</strong>
               </span>
             </div>
           </div>
@@ -80,35 +71,31 @@
                 <tbody>
                   <tr>
                     <th>Tamaño parcela (m²)</th>
-                    <td class="celeste-cell">{{ getTamanoParcela(rec) }}</td>
+                    <td class="celeste-cell">{{ formatNum(med.tamano_parcela, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Radio de la parcela (m)</th>
-                    <td class="celeste-cell">{{ getRadioParcela(rec) }}</td>
+                    <td class="celeste-cell">{{ formatNum(med.radio_parcela, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Altura dominante (m)</th>
-                    <td class="celeste-cell">{{ getAlturaDominante(rec) }}</td>
+                    <td class="celeste-cell">{{ formatNum(med.altura_dominante, 2) }}</td>
                   </tr>
                   <tr>
                     <th>IS</th>
-                    <td class="celeste-cell">{{ getIndiceSitio(rec) }}</td>
+                    <td class="celeste-cell">{{ formatNum(med.indice_sitio, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Días</th>
-                    <td class="celeste-cell">{{ getDias(rec) }}</td>
+                    <td class="celeste-cell">{{ formatNum(med.dias, 0) }}</td>
                   </tr>
                   <tr>
                     <th>Kg/día/ha capta bosque</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.carbon?.capture_kg_per_day_per_ha, 3) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.captacion_diaria, 3) }}</td>
                   </tr>
                   <tr>
                     <th>kg/día emite ganado</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.carbon?.animal_emission_kg_day, 2) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.emision_diaria, 2) }}</td>
                   </tr>
                 </tbody>
               </table>
@@ -121,95 +108,65 @@
                 <tbody>
                   <tr>
                     <th>Árboles/ha</th>
-                    <td class="celeste-cell">{{ getArbolesPorHa(rec) }}</td>
+                    <td class="celeste-cell">{{ formatNum(med.arboles_ha, 0) }}</td>
                   </tr>
                   <tr>
                     <th>Diámetro medio (cm)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.aggregates?.dap_mean_cm) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.dap_cm_media, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Altura media (m)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.aggregates?.height_mean_m) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.height_m_media, 2) }}</td>
+                  </tr>
+                  <tr>
+                    <th>Área basal / ha (m²/ha)</th>
+                    <td class="celeste-cell">{{ formatNum(med.basal_ha, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Volumen total c/c (m³/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.aggregates?.vol_total_cc_per_ha_m3) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.volumen_total_cc_ha, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Volumen total s/c (m³/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.aggregates?.vol_total_sc_per_ha_m3) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.volumen_total_sc_ha, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Volumen maderable c/c (m³/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.aggregates?.vol_merchantable15_cc_per_ha_m3) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.volumen_maderable_cc_ha, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Volumen maderable s/c (m³/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.aggregates?.vol_merchantable15_sc_per_ha_m3) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.volumen_maderable_sc_ha, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Biomasa aérea total (tn/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.aggregates?.biomass_above_tn_per_ha) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.biomasa_aerea_total_ha, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Biomasa raíces (tn/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.aggregates?.biomass_root_tn_per_ha) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.biomasa_raiz_ha, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Biomasa total (tn/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.aggregates?.biomass_total_tn_per_ha) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.biomasa_total_ha, 2) }}</td>
                   </tr>
                   <tr>
-                    <th>C bosque (tn/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.carbon?.c_bosque_tn_per_ha) }}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>C suelo (tn/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.carbon?.c_suelo_tn_per_ha) }}
-                    </td>
-                  </tr>
-                  <tr>
-                    <th>C raíces pastura (tn/ha)</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.carbon?.c_raices_pastura_tn_per_ha) }}
-                    </td>
+                    <th>Captación bosque (tn/ha)</th>
+                    <td class="celeste-cell">{{ formatNum(med.captacion_bosque, 2) }}</td>
                   </tr>
                   <tr>
                     <th>Animales/ha en equilibrio CCN</th>
-                    <td class="celeste-cell">
-                      {{ formatNum(rec.metrics?.carbon?.animals_per_ha_equilibrium) }}
-                    </td>
+                    <td class="celeste-cell">{{ formatNum(med.punto_equilibrio, 0) }}</td>
                   </tr>
                 </tbody>
               </table>
             </div>
           </div>
 
-          <!-- detalle de arboles cargados -->
-          @if (rec.input_data?.trees?.length) {
+          <!-- detalle de árboles cargados -->
+          @if (arbolesMedicion.length > 0) {
             <div class="trees-section">
-              <h4>Árboles cargados en la medición ({{ rec.input_data.trees?.length }})</h4>
+              <h4>Árboles cargados en la medición ({{ arbolesMedicion.length }})</h4>
               <div class="table-scroll">
                 <table class="trees-table">
                   <thead>
@@ -217,14 +174,22 @@
                       <th>#</th>
                       <th>DAP (cm)</th>
                       <th>Altura (m)</th>
+                      <th>Área basal (m²)</th>
+                      <th>Vol. total c/c</th>
+                      <th>Vol. total s/c</th>
+                      <th>Biomasa total (kg)</th>
                     </tr>
                   </thead>
                   <tbody>
-                    @for (tree of rec.input_data.trees; track $index) {
+                    @for (tree of arbolesMedicion; track tree.id_arbol_medido) {
                       <tr>
-                        <td>{{ $index + 1 }}</td>
-                        <td>{{ tree.dap ?? tree.dap_cm ?? '—' }}</td>
-                        <td>{{ tree.altura ?? tree.height_m ?? '—' }}</td>
+                        <td>{{ tree.numero_arbol ?? $index + 1 }}</td>
+                        <td>{{ formatNum(tree.dap_cm, 2) }}</td>
+                        <td>{{ formatNum(tree.height_m, 2) }}</td>
+                        <td>{{ formatNum(tree.basal_area, 4) }}</td>
+                        <td>{{ formatNum(tree.volumen_total_cc, 4) }}</td>
+                        <td>{{ formatNum(tree.volumen_total_sc, 4) }}</td>
+                        <td>{{ formatNum(tree.biomasa_total, 2) }}</td>
                       </tr>
                     }
                   </tbody>
